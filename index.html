@@ -591,7 +591,7 @@ function loaderReady(){if(window.GB)window.GB.ready()}
    current frame (plus every 8th frame) stays decoded, which keeps iPhone memory in check. */
 function FrameSeq(dir,n,onframe){
   this.dir=dir;this.n=n;this.blob=[];this.bmp=[];this.img=[];this.busy={};this.want=0;this.shown=-1;this.started=false;
-  this.ready=false;this.onframe=onframe||function(){};this.bitmaps=typeof createImageBitmap==="function"}
+  this.ready=false;this.live=false;this.onframe=onframe||function(){};this.bitmaps=typeof createImageBitmap==="function"}
 FrameSeq.prototype.url=function(i){return this.dir+("00"+i).slice(-3)+".webp"};
 FrameSeq.prototype.start=function(){
   if(this.started)return;this.started=true;var self=this,order=[],seen={},k=0,active=0;
@@ -606,11 +606,13 @@ FrameSeq.prototype.keep=function(i,c){return i%8===0||i===this.n-1||Math.abs(i-c
 FrameSeq.prototype.sync=function(){
   if(!this.bitmaps)return;var self=this,c=Math.round(this.want*(this.n-1));
   for(var i=0;i<this.n;i++){
-    if(this.bmp[i]&&!this.keep(i,c)){this.bmp[i].close&&this.bmp[i].close();this.bmp[i]=null}
-    else if(!this.bmp[i]&&this.blob[i]&&!this.busy[i]&&this.keep(i,c))(function(i){self.busy[i]=1;
+    if(this.bmp[i]&&(!this.live||!this.keep(i,c))){this.bmp[i].close&&this.bmp[i].close();this.bmp[i]=null}
+    else if(this.live&&!this.bmp[i]&&this.blob[i]&&!this.busy[i]&&this.keep(i,c))(function(i){self.busy[i]=1;
       createImageBitmap(self.blob[i]).then(function(b){self.busy[i]=0;
-        if(self.keep(i,Math.round(self.want*(self.n-1)))){self.bmp[i]=b;self.got(i)}else b.close&&b.close()},function(){self.busy[i]=0})})(i)}};
+        if(self.live&&self.keep(i,Math.round(self.want*(self.n-1)))){self.bmp[i]=b;self.got(i)}else b.close&&b.close()},function(){self.busy[i]=0})})(i)}};
 FrameSeq.prototype.got=function(i){if(i===0&&!this.ready)this.ready=true;this.onframe(i)};
+/* decode only near its scene: phones (iOS above all) kill the page or the WebGL context if dozens of 720p frames sit decoded */
+FrameSeq.prototype.setLive=function(on){if(on===this.live)return;this.live=on;if(!on)this.shown=-1;this.sync()};
 FrameSeq.prototype.frame=function(i){return this.bitmaps?this.bmp[i]:this.img[i]};
 FrameSeq.prototype.draw=function(ctx,w,h){
   var c=Math.round(this.want*(this.n-1)),best=-1;
@@ -624,7 +626,10 @@ var FILM={c:document.getElementById("film"),fc:document.getElementById("ffrost")
 FILM.ctx=FILM.c.getContext("2d");
 function filmKick(){if(typeof tCur!=="undefined"&&tCur>=FILM.T0-1){dirty=true;start()}}
 FILM.ab=new FrameSeq("seq/ab/",148,filmKick);FILM.cc=new FrameSeq("seq/c/",76,filmKick);
-if(location.hash!=="#kling")setTimeout(function(){if(!document.documentElement.classList.contains("no-webgl")){FILM.ab.start();setTimeout(function(){FILM.cc.start()},2500)}},1500);
+/* frames are fetched only once the visitor scrolls toward the film, so the hero loads alone */
+function filmLoad(t){if(document.documentElement.classList.contains("no-webgl"))return;
+  if(t>=7||location.hash==="#kling")FILM.ab.start();if(t>=11||location.hash==="#kling")FILM.cc.start();
+  FILM.ab.setLive(t>=FILM.T0-2&&t<=FILM.T1+.5);FILM.cc.setLive(t>=FILM.T2-1.5&&t<=FILM.T3+1.5)}
 /* frost over the cuts (3D -> A, B -> C): grows in from the edges, the box area last */
 function filmFrost(t){var k=0;[FILM.T0,FILM.T2].forEach(function(c){var d=Math.abs(t-c);if(d<FILM.FW)k=Math.max(k,1-d/FILM.FW)});
   var G=window.GB&&window.GB.Frost;
@@ -1108,7 +1113,7 @@ function render(dt){
   halo.position.copy(tmpV).addScaledVector(dir,-1.6);
   updateLabels(tCur,dt);
   /* video mode: the clip replaces the 3D from its first frame on */
-  filmFrost(tCur);
+  filmLoad(tCur);filmFrost(tCur);
   if(tCur>=FILM.T0&&FILM.ab.ready){
     var sq=tCur>=FILM.T2&&FILM.cc.ready?FILM.cc:FILM.ab;
     sq.seek(sq===FILM.ab?(tCur-FILM.T0)/(FILM.T1-FILM.T0):(tCur-FILM.T2-.15)/(FILM.T3-FILM.T2-.15));
