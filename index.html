@@ -138,7 +138,7 @@ img,video{display:block;max-width:100%}
 .w.lit{color:#fff}
 strong .w.lit{color:var(--ice)}
 
-/* opening: the screen frosts over while the temperature drops, then the ice cracks open on the box */
+/* opening: a plain dark screen that fades away once the box is ready */
 .loader{position:fixed;inset:0;z-index:100;background:#050B16;overflow:hidden;animation:ldFail .4s 7s forwards}
 .loader canvas{position:absolute;left:0;top:0;width:100%;height:100%}
 .ld-in{position:absolute;left:var(--bx,50%);top:var(--by,33%);transform:translate(-50%,-50%);text-align:center;transition:opacity .3s,transform .6s var(--ease)}
@@ -276,7 +276,7 @@ footer small{display:block;margin-top:44px;color:#4e6283;font-size:11px;letter-s
 <noscript><style>.loader{display:none}</style></noscript>
 </head>
 <body>
-<div class="loader" id="loader" aria-hidden="true"><canvas></canvas><div class="ld-in"><span class="wordmark">Gela<b>Box</b></span><b class="ld-t" id="ldTemp">30°</b></div></div>
+<div class="loader" id="loader" aria-hidden="true"></div>
 <script>
 /* ---------------- frost ----------------
    A sheet of ice that grows over a canvas from its edges as k goes 0 to 1 (and melts back as k drops).
@@ -348,47 +348,12 @@ Frost.prototype.draw=function(k){
   g.globalCompositeOperation="source-over"};
 window.GB={Frost:Frost,ready:function(){window.GB.isReady=true}};
 
-/* ---------------- opening ---------------- */
+/* ---------------- opening: fade in once ready ---------------- */
 var el=document.getElementById("loader");
 if(location.hash==="#kling"||matchMedia("(prefers-reduced-motion: reduce)").matches||!window.requestAnimationFrame){el.parentNode.removeChild(el);return}
-var cv=el.querySelector("canvas"),temp=document.getElementById("ldTemp"),W=innerWidth,H=innerHeight;
-var desk=W/H>=.9&&W>=820,BX=(desk?.71:.5)*W,BY=(desk?.47:.33)*H;
-el.style.setProperty("--bx",BX+"px");el.style.setProperty("--by",BY+"px");
-var fr=null,t0=0,shown=-1,WARM=[216,160,105],MID=[236,240,248],ICE=[156,200,255];
-function tint(p){var a=p<.5?WARM:MID,b=p<.5?MID:ICE,k=p<.5?p*2:p*2-1;return"rgb("+[0,1,2].map(function(n){return Math.round(a[n]+(b[n]-a[n])*k)}).join(",")+")"}
-function tick(now){
-  if(!fr){fr=new Frost(cv,{keep:function(w,h){return{x:BX,y:BY,rx:Math.min(w*.46,200),ry:130,w:.55}}});t0=now}
-  var e=Math.min(1,(now-t0)/1500),p=Math.min(1-(1-e)*(1-e),window.GB.isReady||now-t0>3500?1:.86);
-  var T=Math.round(30-26*p);
-  if(T!==shown){shown=T;temp.textContent=T+"°";temp.style.color=tint(p)}
-  fr.draw(.1+.82*p);
-  if(p>=1&&now-t0>1500)open(now);else requestAnimationFrame(tick)}
-requestAnimationFrame(tick);
-
-/* the ice cracks from the box outward and a hole opens on it until the site shows */
-function open(s0){
-  el.classList.add("out");
-  var s=fr.s,g=fr.g,diag=Math.sqrt(Math.pow(Math.max(BX,W-BX),2)+Math.pow(Math.max(BY,H-BY),2)),L=[];
-  for(var i=0;i<11;i++){var a=i/11*6.283+Math.random()*.4,x=BX,y=BY,pts=[x,y],len=0,max=diag*(.45+Math.random()*.55);
-    while(len<max){var sl=12+Math.random()*26;a+=(Math.random()-.5)*.7;x+=Math.cos(a)*sl;y+=Math.sin(a)*sl;len+=sl;pts.push(x,y)}L.push({p:pts,len:len})}
-  cv.style.transformOrigin=BX+"px "+BY+"px";
-  (function f(now){var e=Math.min(1,(now-s0)/820);
-    fr.draw(.92);
-    g.globalCompositeOperation="destination-over";g.fillStyle="#050B16";g.fillRect(0,0,cv.width,cv.height);
-    g.globalCompositeOperation="source-over";g.lineCap=g.lineJoin="round";g.strokeStyle="rgba(255,255,255,.95)";
-    g.shadowColor="rgba(170,215,255,1)";g.shadowBlur=10*s;g.lineWidth=2*s;g.beginPath();
-    var kc=Math.min(1,e/.28);kc=1-(1-kc)*(1-kc);
-    L.forEach(function(c){var lim=c.len*kc,acc=0,p=c.p;g.moveTo(p[0]*s,p[1]*s);
-      for(var j=2;j<p.length;j+=2){var dx=p[j]-p[j-2],dy=p[j+1]-p[j-1],d=Math.sqrt(dx*dx+dy*dy);
-        if(acc+d>lim){var q=(lim-acc)/d;g.lineTo((p[j-2]+dx*q)*s,(p[j-1]+dy*q)*s);break}g.lineTo(p[j]*s,p[j+1]*s);acc+=d}});
-    g.stroke();g.shadowBlur=0;
-    var r=Math.max(0,(e-.16)/.84),R=r*r*(diag+90);
-    if(R>0){g.globalCompositeOperation="destination-out";var gr=g.createRadialGradient(BX*s,BY*s,Math.max(0,R-70)*s,BX*s,BY*s,R*s);
-      gr.addColorStop(0,"#000");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.beginPath();g.arc(BX*s,BY*s,R*s,0,6.284);g.fill();
-      g.globalCompositeOperation="source-over"}
-    var sh=e<.22?(1-e/.22)*4:0;
-    cv.style.transform="translate("+((Math.random()-.5)*sh).toFixed(1)+"px,"+((Math.random()-.5)*sh).toFixed(1)+"px) scale("+(1+.14*e*e).toFixed(4)+")";
-    if(e<1)requestAnimationFrame(f);else el.parentNode.removeChild(el)})(s0)}
+var t0=performance.now();
+(function wait(){if(window.GB.isReady||performance.now()-t0>3500){el.style.transition="opacity .6s ease";el.style.opacity=0;el.style.pointerEvents="none";
+  setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el)},700)}else setTimeout(wait,50)})();
 })();
 </script>
 
@@ -633,12 +598,20 @@ function filmLoad(t){if(document.documentElement.classList.contains("no-webgl"))
   FILM.hero.start();FILM.hero.setLive(t<FILM.TH+.6);
   if(t>=7||location.hash==="#kling")FILM.ab.start();if(t>=11||location.hash==="#kling")FILM.cc.start();
   FILM.ab.setLive(t>=FILM.T0-2&&t<=FILM.T1+.5);FILM.cc.setLive(t>=FILM.T2-1.5&&t<=FILM.T3+1.5)}
-/* frost over the cuts (3D -> A, B -> C): grows in from the edges, the box area last */
-function filmFrost(t){var k=0;[FILM.TH,FILM.T0,FILM.T2].forEach(function(c){var d=Math.abs(t-c);if(d<FILM.FW)k=Math.max(k,1-d/FILM.FW)});
-  var G=window.GB&&window.GB.Frost;
-  if(k>0&&G&&!reduce){if(!FILM.fr)FILM.fr=new G(FILM.fc,{keep:function(w,h){return{x:w/2,y:h*.46,rx:w*.34,ry:w*.3,w:.3}}});else FILM.fr.size();
-    k=k*k*(3-2*k);FILM.fr.draw(Math.min(1,k*1.12)*FILM.fr.top);FILM.fc.style.visibility="visible"}
-  else if(FILM.fc.style.visibility==="visible")FILM.fc.style.visibility="hidden"}
+/* the cuts (hero -> 3D, 3D -> A, B -> C) are plain cross-fades, all driven by the scroll */
+function seqImg(sq,p){sq.seek(p);var c=Math.round(sq.want*(sq.n-1));
+  for(var d=0;d<sq.n;d++){if(c-d>=0&&sq.frame(c-d))return sq.frame(c-d);if(c+d<sq.n&&sq.frame(c+d))return sq.frame(c+d)}return null}
+function sm01(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
+/* layers: [image, zoom, box height (0-1) kept in place while zooming, alpha]. Returns the canvas opacity. */
+function filmDraw(T){var F=.35,L=[],op=0;
+  if(T<FILM.TH&&FILM.hero.ready){var h=seqImg(FILM.hero,T/FILM.TH);if(h){L.push([h,1.3,.36,1]);op=1-sm01((T-(FILM.TH-F))/F)}}
+  else if(T>=FILM.T0-F&&FILM.ab.ready){var bc=FILM.cc.ready?sm01((T-(FILM.T2-.25))/.5):0;op=sm01((T-(FILM.T0-F))/F);
+    if(bc<1){var a=seqImg(FILM.ab,(T-FILM.T0)/(FILM.T1-FILM.T0));if(a)L.push([a,1,.4,1])}
+    if(bc>0){var c=seqImg(FILM.cc,(T-FILM.T2-.15)/(FILM.T3-FILM.T2-.15));if(c)L.push([c,1,.4,L.length?bc:1])}}
+  if(!L.length)return 0;
+  var g=FILM.ctx,W=FILM.c.width,H=FILM.c.height;
+  L.forEach(function(l){var im=l[0],iw=im.width,ih=im.height,z=l[1],sw=iw/z,sh=ih/z;g.globalAlpha=l[3];
+    g.drawImage(im,(iw-sw)/2,l[2]*(ih-sh),sw,sh,0,0,W,H)});g.globalAlpha=1;return op}
 
 /* ---------------- lugares: the box stays put, the world freezes and thaws into the next place ----------------
    While a place holds, its photo keeps its own framing. Between two places the screen frosts over from the edges in
@@ -1114,16 +1087,9 @@ function render(dt){
   halo.position.copy(tmpV).addScaledVector(dir,-1.6);
   updateLabels(tCur,dt);
   /* video mode: the clip replaces the 3D from its first frame on */
-  filmLoad(tCur);filmFrost(tCur);
-  if(tCur<FILM.TH&&FILM.hero.ready){FILM.hero.seek(tCur/FILM.TH);if(FILM.cur!==FILM.hero){FILM.cur=FILM.hero;FILM.hero.shown=-1}
-    FILM.hero.draw(FILM.ctx,FILM.c.width,FILM.c.height);FILM.c.style.opacity=1;renderer.clear();callout(s);return}
-  if(tCur>=FILM.T0&&FILM.ab.ready){
-    var sq=tCur>=FILM.T2&&FILM.cc.ready?FILM.cc:FILM.ab;
-    sq.seek(sq===FILM.ab?(tCur-FILM.T0)/(FILM.T1-FILM.T0):(tCur-FILM.T2-.15)/(FILM.T3-FILM.T2-.15));
-    if(sq!==FILM.cur){FILM.cur=sq;sq.shown=-1}
-    sq.draw(FILM.ctx,FILM.c.width,FILM.c.height);
-    FILM.c.style.opacity=1;renderer.clear();callout(s);return}
-  FILM.c.style.opacity=0;FILM.cur=null;
+  filmLoad(tCur);
+  var fop=filmDraw(tCur);FILM.c.style.opacity=fop;
+  if(fop>=.999){renderer.clear();callout(s);return}
   renderer.clear();
   var refl=s.span>1.2;
   /* A: mirrored box about the floor plane y=-H/2 */
