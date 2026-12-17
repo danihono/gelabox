@@ -601,12 +601,24 @@ function filmLoad(t){if(document.documentElement.classList.contains("no-webgl"))
 /* the cuts (hero -> 3D, 3D -> A, B -> C) are plain cross-fades, all driven by the scroll */
 function seqImg(sq,p){sq.seek(p);var c=Math.round(sq.want*(sq.n-1));
   for(var d=0;d<sq.n;d++){if(c-d>=0&&sq.frame(c-d))return sq.frame(c-d);if(c+d<sq.n&&sq.frame(c+d))return sq.frame(c+d)}return null}
+/* the bottles: once the scroll reaches them the page holds still and the clip plays by itself to its end, then the
+   scroll is handed back just before scene C. Scrolling back up above it re-arms it. */
+var AUTO={TB:15.1,on:false,done:false,t0:0,y:0};
+function autoBlock(e){if(AUTO.on&&e.cancelable)e.preventDefault()}
+addEventListener("touchmove",autoBlock,{passive:false});addEventListener("wheel",autoBlock,{passive:false});
+addEventListener("keydown",function(e){if(AUTO.on&&[32,33,34,35,36,38,40].indexOf(e.keyCode)>=0)e.preventDefault()});
+function stageY(t){var len=stage.offsetHeight-vh;return stage.getBoundingClientRect().top+(window.scrollY||pageYOffset)+t/TMAX*len}
+function autoStart(){AUTO.on=true;AUTO.t0=performance.now();AUTO.y=stageY(AUTO.TB);scrollTo(0,AUTO.y);tTarget=AUTO.TB;start()}
+function autoEnd(){AUTO.on=false;AUTO.done=true;
+  var t=FILM.T1-.3;scrollTo(0,stageY(t));tTarget=tCur=t;dirty=true;start()}
+function autoP(){var n=FILM.ab.n-1,p0=(AUTO.TB-FILM.T0)/(FILM.T1-FILM.T0),p=p0+(performance.now()-AUTO.t0)/1000*15/n;
+  if(p>=1){autoEnd();return 1}return p}
 function sm01(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
 /* layers: [image, zoom, box height (0-1) kept in place while zooming, alpha]. Returns the canvas opacity. */
 function filmDraw(T){var F=.35,L=[],op=0;
   if(T<FILM.TH&&FILM.hero.ready){var h=seqImg(FILM.hero,T/FILM.TH);if(h){L.push([h,1.3,.36,1]);op=1-sm01((T-(FILM.TH-F))/F)}}
   else if(T>=FILM.T0-F&&FILM.ab.ready){var bc=FILM.cc.ready?sm01((T-(FILM.T2-.25))/.5):0;op=sm01((T-(FILM.T0-F))/F);
-    if(bc<1){var a=seqImg(FILM.ab,(T-FILM.T0)/(FILM.T1-FILM.T0));if(a)L.push([a,1,.4,1])}
+    if(bc<1){var a=seqImg(FILM.ab,AUTO.on?autoP():(T-FILM.T0)/(FILM.T1-FILM.T0));if(a)L.push([a,1,.4,1])}
     if(bc>0){var c=seqImg(FILM.cc,(T-FILM.T2-.15)/(FILM.T3-FILM.T2-.15));if(c)L.push([c,1,.4,L.length?bc:1])}}
   if(!L.length)return 0;
   var g=FILM.ctx,W=FILM.c.width,H=FILM.c.height;
@@ -1010,7 +1022,12 @@ function runCount(){cancelAnimationFrame(countRAF);var s=performance.now();(func
 
 /* ---------------- loop ---------------- */
 var tTarget=0,tCur=0,dirty=true,inStage=true,running=false,last=0;
-function readScroll(){var r=stage.getBoundingClientRect(),len=stage.offsetHeight-vh;var p=Math.min(1,Math.max(0,-r.top/Math.max(1,len)));tTarget=KLING?12.8:p*TMAX;if(KLING)tCur=12.8;
+function readScroll(){var r=stage.getBoundingClientRect(),len=stage.offsetHeight-vh;var p=Math.min(1,Math.max(0,-r.top/Math.max(1,len)));
+  if(AUTO.on){if(Math.abs((window.scrollY||pageYOffset)-AUTO.y)>1)scrollTo(0,AUTO.y);return}
+  var nt=KLING?12.8:p*TMAX;
+  if(!KLING&&!reduce&&!AUTO.done&&FILM.ab.ready&&tTarget<AUTO.TB&&nt>=AUTO.TB&&nt<FILM.T1-.3){tTarget=nt;autoStart();return}
+  if(nt<AUTO.TB-.6)AUTO.done=false;
+  tTarget=nt;if(KLING)tCur=12.8;
   inStage=r.bottom>0&&r.top<vh;if(inStage)start();else leaveStage()}
 addEventListener("scroll",readScroll,{passive:true});
 document.addEventListener("visibilitychange",function(){if(!document.hidden)start()});
@@ -1021,7 +1038,7 @@ function frame(now){
   var prev=tCur;tCur+= (tTarget-tCur)*(1-Math.exp(-dt*(reduce?30:7)));if(Math.abs(tTarget-tCur)<.0004)tCur=tTarget;
   var moving=Math.abs(tCur-prev)>1e-5;
   var heroIdle=false, anim=joltT>=0||lblBusy||(performance.now()-clT<1000);
-  if(moving||heroIdle||anim||dirty){render(dt);dirty=false}
+  if(moving||heroIdle||anim||dirty||AUTO.on){render(dt);dirty=false}
   setCap(tCur);
   if(inStage)paintChapter(tCur);else leaveStage();
   if(document.hidden||(!inStage&&!anim)){running=false;return}
