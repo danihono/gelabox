@@ -585,13 +585,14 @@ FrameSeq.prototype.draw=function(ctx,w,h){
   if(best<0||best===this.shown)return;ctx.drawImage(this.frame(best),0,0,w,h);this.shown=best};
 FrameSeq.prototype.seek=function(p){p=Math.min(1,Math.max(0,p));if(p===this.want)return;this.want=p;this.sync()};
 
-/* the film: scene A (ice) runs straight into B (bottles), then the screen frosts over and C (a hand takes the box)
+/* the film: scene A (ice) runs straight into B (bottles), then cross-fades into C (a hand takes the box), which
    plays. Full screen over the 3D, which hides underneath while it plays. AB = 145 frames, C = 76, 15 fps, 720x1280. */
-var FILM={c:document.getElementById("film"),fc:document.getElementById("ffrost"),TH:1.0,T0:12.8,T1:17.1,T2:17.1,T3:19.0,FW:.35,fr:null,cur:null};
+var FILM={c:document.getElementById("film"),fc:document.getElementById("ffrost"),HE:.8,TH:1.08,T0:12.8,T1:17.1,T2:17.1,T3:19.0,FW:.35,fr:null,cur:null};
 FILM.ctx=FILM.c.getContext("2d");
 function filmKick(){if(typeof tCur!=="undefined"&&tCur>=FILM.T0-1){dirty=true;start()}}
 FILM.ab=new FrameSeq("seq/ab/",145,filmKick);
-/* hero: the real box, orbited as the visitor scrolls, then frost hands over to the 3D at TH */
+/* hero: the real box, orbited as the visitor scrolls; the clip eases into its last frame at HE and holds while it
+   cross-fades (HE to TH) into the 3D box, which waits underneath in that same pose */
 FILM.hero=new FrameSeq("seq/hero/",46,function(){dirty=true;start()});FILM.cc=new FrameSeq("seq/c/",76,filmKick);
 /* frames are fetched only once the visitor scrolls toward the film, so the hero loads alone */
 function filmLoad(t){if(document.documentElement.classList.contains("no-webgl"))return;
@@ -616,7 +617,7 @@ function autoP(){var n=FILM.ab.n-1,p0=(AUTO.TB-FILM.T0)/(FILM.T1-FILM.T0),p=p0+(
 function sm01(x){x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
 /* layers: [image, zoom, box height (0-1) kept in place while zooming, alpha]. Returns the canvas opacity. */
 function filmDraw(T){var F=.35,L=[],op=0;
-  if(T<FILM.TH&&FILM.hero.ready){var h=seqImg(FILM.hero,T/FILM.TH);if(h){L.push([h,1.3,.36,1]);op=1-sm01((T-(FILM.TH-F))/F)}}
+  if(T<FILM.TH&&FILM.hero.ready){var h=seqImg(FILM.hero,Math.sin(Math.min(1,T/FILM.HE)*Math.PI/2));if(h){L.push([h,1.3,.36,1]);op=1-sm01((T-FILM.HE)/(FILM.TH-FILM.HE))}}
   else if(T>=FILM.T0-F&&FILM.ab.ready){var bc=FILM.cc.ready?sm01((T-(FILM.T2-.25))/.5):0;op=sm01((T-(FILM.T0-F))/F);
     if(bc<1){var a=seqImg(FILM.ab,AUTO.on?autoP():(T-FILM.T0)/(FILM.T1-FILM.T0));if(a)L.push([a,1,.4,1])}
     if(bc>0){var c=seqImg(FILM.cc,(T-FILM.T2-.15)/(FILM.T3-FILM.T2-.15));if(c)L.push([c,1,.4,L.length?bc:1])}}
@@ -769,9 +770,9 @@ floor.rotation.x=-Math.PI/2;floor.position.y=-H/2-.001;floor.renderOrder=1;scene
    blue handle (stadium hand-hole + 2 round holes, chamfered corners); kraft trapezoid ears lean in on the
    short sides, the right one holds the blue lock tab. Opening: the tab lets go, the ears fold out, then
    each half unfolds outward (lid strip + handle half straighten into one wing), front and back */
-var OPEN_TH=2.3,OPEN_PS=-1.32;
+var OPEN_TH=2.3,OPEN_TB=1.62,OPEN_PS=-1.45,EAR_R=1.45,EAR_L=.25; /* open pose = scene A's first frame: front wing out, back wing up, right ear flat, left ear up */
 var HH=.34,GAP=.006,LS=D/2-GAP,PHI=.34,TPHI=Math.tan(PHI);
-var mBlue=std(blueTex,{roughness:.7}), mKraftIn=std(kraftTex,{roughness:.95,side:THREE.BackSide,color:0xdcc4aa});
+var mBlue=std(blueTex,{roughness:.7}), mBlueIn=std(blueTex,{roughness:.7,side:THREE.BackSide}), mKraftIn=std(kraftTex,{roughness:.95,side:THREE.BackSide,color:0xdcc4aa});
 function rounded(s,x,y,w,h,r){var p=new THREE.Path();p.moveTo(x-w/2+r,y-h/2);p.lineTo(x+w/2-r,y-h/2);p.quadraticCurveTo(x+w/2,y-h/2,x+w/2,y-h/2+r);
   p.lineTo(x+w/2,y+h/2-r);p.quadraticCurveTo(x+w/2,y+h/2,x+w/2-r,y+h/2);p.lineTo(x-w/2+r,y+h/2);p.quadraticCurveTo(x-w/2,y+h/2,x-w/2,y+h/2-r);
   p.lineTo(x-w/2,y-h/2+r);p.quadraticCurveTo(x-w/2,y-h/2,x-w/2+r,y-h/2);s.holes.push(p)}
@@ -787,7 +788,7 @@ var panels=[];
   var strip=new THREE.Group();hinge.add(strip);
   strip.add(new THREE.Mesh(lidG,mBlue));strip.add(new THREE.Mesh(lidG,mKraftIn));
   var fold=new THREE.Group();fold.position.z=-LS;strip.add(fold);
-  fold.add(new THREE.Mesh(panelG,mBlue));fold.add(new THREE.Mesh(panelG,mKraftIn));
+  fold.add(new THREE.Mesh(panelG,mBlue));fold.add(new THREE.Mesh(panelG,mBlueIn));
   body.add(hinge);panels.push({strip:strip,fold:fold});
 });
 var EB=D/2-.01,ET=.14,EH=(HH+.012)/Math.cos(PHI),ELEAN=PHI;
@@ -893,11 +894,15 @@ function updateLabels(t,dt){var lv=labelTargets(t),busy=false,shade=CH[Math.max(
 /* ---------------- timeline ---------------- */
 var TAU=Math.PI*2,HP=Math.PI/2;
 function face(f,u,v){var y=H/2-v*H;if(f==="front")return[-W/2+u*W,y,D/2];if(f==="left")return[-W/2,y,-D/2+u*D];if(f==="right")return[W/2,y,D/2-u*D];return[0,y,0]}
+/* keyframes. pd: camera distance factor (the framing at the target holds, the perspective changes); rf: floor reflection
+   even close up; ex: exposure; lk: how much the 3D is locked onto a film frame (see CUTS); sz: box depth scale.
+   0-1.08: the pose the camera reached in the hero clip's last frame; the box then keeps orbiting the same way (rot
+   falling) out to the chapter 02 view and on round to the capacity label. 12.45-12.8: the pose of scene A's first frame. */
 var KF=[
- {t:0,   rot:.55,       el:.17, span:1.72,tgt:[0,.2,0],glow:1},
- {t:.5,  rot:.62,       el:.17, span:1.72,tgt:[0,.2,0],glow:1},
- {t:1.7, rot:TAU+.25,   el:.1,  span:2.05,tgt:[0,.18,0],glow:.45},
- {t:2.3, rot:TAU+.4,    el:.1,  span:2.05,tgt:[0,.18,0],glow:.45},
+ {t:0,   rot:2*TAU-.972,el:-.011,span:1.29,pd:1.45,tgt:[0,.563,0],glow:0,rf:1,lk:1,ex:.8},
+ {t:1.08,rot:2*TAU-.972,el:-.011,span:1.29,pd:1.45,tgt:[0,.563,0],glow:0,rf:1,lk:1,ex:.8},
+ {t:1.75,rot:TAU+4.01,  el:.1,  span:2.05,tgt:[0,.18,0],glow:.45},
+ {t:2.3, rot:TAU+3.66,  el:.1,  span:2.05,tgt:[0,.18,0],glow:.45},
  {t:3.2, rot:TAU+HP-.34,el:.13, span:.7,  tgt:face("left",.27,.42),glow:.12,spot:1},
  {t:4.2, rot:TAU+HP-.26,el:.08, span:.66, tgt:face("left",.27,.43),glow:.12,spot:1},
  {t:4.9, rot:TAU+HP-.16,el:.04, span:.66, tgt:face("left",.74,.43),glow:.12,spot:1},
@@ -909,17 +914,19 @@ var KF=[
  {t:10.0,rot:TAU-HP+.24,el:.04, span:.46, tgt:face("right",.5,.555),glow:.12,spot:1},
  {t:10.6,rot:TAU-HP+.21,el:.03, span:.46, tgt:face("right",.32,.65),glow:.12,spot:1},
  {t:11.0,rot:TAU-HP+.2, el:.03, span:.46, tgt:face("right",.32,.655),glow:.12,spot:1},
- {t:12.0,rot:TAU+.5,    el:.45, span:2.15,tgt:[0,.15,0],glow:.8,open:0,wide:1.5},
- {t:12.8,rot:TAU+.62,   el:.66, span:2.2, tgt:[0,.22,0],glow:.9,open:1,wide:1.5},
- {t:19.2,rot:TAU+.62,   el:.66, span:2.2, tgt:[0,.22,0],glow:.9,open:1,wide:1.5}
+ {t:11.8,rot:TAU-1.05,  el:.24, span:1.55,tgt:[0,.3,0],glow:.15,open:0,wide:1.2},
+ {t:12.45,rot:TAU-.652, el:.329,span:1.21,tgt:[0,.62,0],glow:0,open:1,wide:1.5,rf:1,sz:1.277,lk:1,ex:.85},
+ {t:12.8,rot:TAU-.652,  el:.329,span:1.21,tgt:[0,.62,0],glow:0,open:1,wide:1.5,rf:1,sz:1.277,lk:1,ex:.85},
+ {t:19.2,rot:TAU-.652,  el:.329,span:1.21,tgt:[0,.62,0],glow:0,open:1,wide:1.5,rf:1,sz:1.277,lk:1,ex:.85}
 ];
-KF.forEach(function(k){k.open=k.open||0;k.ice=k.ice||0;k.bot=k.bot||0;k.spot=k.spot||0;k.wide=k.wide||1});
+KF.forEach(function(k){k.open=k.open||0;k.ice=k.ice||0;k.bot=k.bot||0;k.spot=k.spot||0;k.wide=k.wide||1;
+  k.pd=k.pd||1;k.rf=k.rf||0;k.ex=k.ex||1;k.lk=k.lk||0;k.sz=k.sz||1});
 var TMAX=KF[KF.length-1].t;
-var CAPS=[["hero",-1,.9],["problem",1.15,2.75],["cap1",3.0,4.45],["cap2",4.65,6.15],["hours",6.6,8.25],["benef",8.55,11.35],["open",12.1,12.75],["mix",12.95,14.95],["pick",15.05,17.0],["final",17.3,99]];
+var CAPS=[["hero",-1,.9],["problem",1.15,2.75],["cap1",3.0,4.45],["cap2",4.65,6.15],["hours",6.6,8.25],["benef",8.55,11.35],["open",11.9,12.75],["mix",12.95,14.95],["pick",15.05,17.0],["final",17.3,99]];
 var ZOOMCAPS={cap1:1,cap2:1,hours:1,benef:1};
 function sstep(x){return x*x*(3-2*x)}
 function sample(t){var i=0;while(i<KF.length-2&&t>KF[i+1].t)i++;var a=KF[i],b=KF[i+1],f=Math.min(1,Math.max(0,(t-a.t)/(b.t-a.t)));f=sstep(f);
-  var o={};["rot","el","span","glow","open","ice","bot","spot","wide"].forEach(function(p){o[p]=a[p]+(b[p]-a[p])*f});
+  var o={};["rot","el","span","glow","open","ice","bot","spot","wide","pd","rf","ex","lk","sz"].forEach(function(p){o[p]=a[p]+(b[p]-a[p])*f});
   o.tgt=[0,1,2].map(function(n){return a.tgt[n]+(b.tgt[n]-a.tgt[n])*f});return o}
 
 /* stage height */
@@ -1044,6 +1051,37 @@ function frame(now){
   if(document.hidden||(!inStage&&!anim)){running=false;return}
   requestAnimationFrame(frame);
 }
+/* camera: looks at tgt (box coordinates, turned with the box) from dist along elevation el */
+var Yax=new THREE.Vector3(0,1,0);
+function aim(cam,s,T,dr){var a=vw/vh,sp=s.span*(portrait?1:1+.4*Math.max(0,1-s.span)/.6*Math.min(1,s.span<1?1:0)),wd=(portrait&&!KLING)?s.wide:1,
+    vhW=Math.max(sp/fh,sp/(fw*a))*wd,dist=sp*2.9157*s.pd;
+  cam.fov=2*Math.atan(vhW/(2*dist))*180/Math.PI;
+  T.set(s.tgt[0],s.tgt[1],s.tgt[2]).applyAxisAngle(Yax,s.rot);dr.set(0,Math.sin(s.el),Math.cos(s.el));
+  cam.position.copy(T).addScaledVector(dr,dist);cam.lookAt(T)}
+/* the two hand-overs between film and 3D. In each, the 3D waits in the pose the camera has in the clip's frame (fitted
+   offline to the box corners: P in box coordinates, V in the 720x1280 frame), and for this screen the camera's zoom and
+   view offset are set so those corners land where the frame shows them: the film is drawn cover-fit (50% 40%) with the
+   layer's own zoom z, keeping height cy in place (see filmDraw). lk (0-1) eases the lock in and out. */
+var CUTS=[
+ {t:.9,z:1.3,cy:.36,P:[[-W/2,H/2,D/2],[-W/2,-H/2,D/2],[W/2,H/2,D/2],[W/2,-H/2,D/2],[W/2,H/2,-D/2],[W/2,-H/2,-D/2]],
+  V:[[189.2,350.8],[187.6,650.4],[437,352.5],[431.7,724.2],[617,350],[613.5,693]]},
+ {t:12.6,z:1,cy:.4,P:[[-W/2,H/2,D/2],[-W/2,-H/2,D/2],[W/2,H/2,D/2],[W/2,-H/2,D/2],[W/2,-H/2,-D/2]],
+  V:[[123.7,590],[138,812],[459.5,685.5],[448,975],[569.5,851]]}];
+var lockCam=new THREE.PerspectiveCamera(30,1,.05,60);
+function lockFit(c){var s=sample(c.t),v=new THREE.Vector3(),T=new THREE.Vector3(),dr=new THREE.Vector3();
+  lockCam.aspect=vw/vh;aim(lockCam,s,T,dr);lockCam.setViewOffset(vw,vh,(.5-cx)*vw,(.5-cy)*vh,vw,vh);lockCam.updateMatrixWorld();
+  var k=Math.max(vw/720,vh/1280),ox=(vw-720*k)*.5,oy=(vh-1280*k)*.4,x0=(720-720/c.z)/2,y0=c.cy*(1280-1280/c.z),
+    px=cx*vw,py=cy*vh,A=[],B=[],n=c.P.length,ax=0,ay=0,bx=0,by=0,num=0,den=0;
+  c.P.forEach(function(p,i){v.set(p[0],p[1],p[2]*s.sz).applyAxisAngle(Yax,s.rot).project(lockCam);
+    var a=[(v.x+1)/2*vw-px,(1-v.y)/2*vh-py],b=[ox+(c.V[i][0]-x0)*c.z*k-px,oy+(c.V[i][1]-y0)*c.z*k-py];
+    A.push(a);B.push(b);ax+=a[0]/n;ay+=a[1]/n;bx+=b[0]/n;by+=b[1]/n});
+  A.forEach(function(a,i){num+=(a[0]-ax)*(B[i][0]-bx)+(a[1]-ay)*(B[i][1]-by);den+=(a[0]-ax)*(a[0]-ax)+(a[1]-ay)*(a[1]-ay)});
+  c.q=num/den;c.dx=bx-c.q*ax;c.dy=by-c.q*ay;c.key=vw+"x"+vh+"x"+cx+"x"+cy}
+function lockApply(cam,s){var w=KLING?0:s.lk,ox=(.5-cx)*vw,oy=(.5-cy)*vh;
+  if(w>0){var c=CUTS[tCur<6?0:1];if(c.key!==vw+"x"+vh+"x"+cx+"x"+cy)lockFit(c);
+    cam.fov=Math.atan(Math.tan(cam.fov*Math.PI/360)/Math.pow(c.q,w))*360/Math.PI;ox-=c.dx*w;oy-=c.dy*w}
+  cam.setViewOffset(vw,vh,ox,oy,vw,vh)}
+
 function render(dt){
   var s=sample(tCur);
   /* idle + jolt */
@@ -1061,14 +1099,14 @@ function render(dt){
   jolt.rotation.z=jr+Math.sin(clock*.9)*.02*fl;
   jolt.rotation.x=tiltY*.18*fl;
   jolt.scale.set(1-jsq*.5,1+jsq,1-jsq*.5);
-  root.rotation.y=s.rot+tiltX*.35*fl;
+  root.rotation.y=s.rot+tiltX*.35*fl;body.scale.z=s.sz;
 
   /* open / flaps */
   var o=s.open;
   var ot=sstep(Math.min(1,o/.22)),oe=sstep(Math.min(1,Math.max(0,(o-.12)/.43))),op=sstep(Math.min(1,Math.max(0,(o-.3)/.7)));
   if(tabPivot)tabPivot.rotation.x=-1.25*ot;
-  panels.forEach(function(p){p.strip.rotation.x=OPEN_TH*op;p.fold.rotation.x=OPEN_PS*op});
-  flaps.forEach(function(f){f.h.rotation.z=f.s*(ELEAN-(ELEAN+1.15)*oe)});
+  panels.forEach(function(p,i){p.strip.rotation.x=(i?OPEN_TB:OPEN_TH)*op;p.fold.rotation.x=OPEN_PS*op});
+  flaps.forEach(function(f){f.h.rotation.z=f.s*(ELEAN-(ELEAN+(f.s>0?EAR_R:EAR_L))*oe)});
 
   /* glow */
   var pulse=reduce?.8:(.62+.38*Math.sin(clock*2.4))*(.85+.15*Math.sin(clock*7.3));
@@ -1076,7 +1114,7 @@ function render(dt){
   innerLight.intensity=(1.0*g+o*.3);
   holeGlow.material.opacity=Math.min(1,.85*g)*closedness;
   seamGlows.forEach(function(sg,n){sg.material.opacity=Math.min(1,(.32+.1*Math.sin(clock*2.2+n*.35))*g)*closedness});
-  halo.material.opacity=Math.min(1,.3+.6*g)*(s.span>1.2?1:.25);
+  halo.material.opacity=Math.min(1,.3+.6*g)*(s.span>1.2?1:.25)*(1-.85*s.lk);
   mists.forEach(function(m){var ph=(m.userData.ph+clock*.18)%1;m.position.set(m.userData.x,H/2+.05+ph*.8,m.userData.z);
     var sc=.35+ph*.8;m.scale.set(sc,sc,1);m.material.opacity=Math.sin(ph*Math.PI)*.35*Math.min(1,g)*(reduce?0:1)});
 
@@ -1094,12 +1132,8 @@ function render(dt){
     bottles.instanceMatrix.needsUpdate=caps.instanceMatrix.needsUpdate=true}else bottles.visible=caps.visible=false;
 
   /* camera */
-  var a=vw/vh,sp=s.span*(portrait?1:1+.4*Math.max(0,1-s.span)/.6*Math.min(1,s.span<1?1:0)),wd=(portrait&&!KLING)?s.wide:1,vhW=Math.max(sp/fh,sp/(fw*a))*wd;var dist=sp*2.9157;
-  camera.fov=2*Math.atan(vhW/(2*dist))*180/Math.PI;camera.updateProjectionMatrix();
-  tmpV.set(s.tgt[0],s.tgt[1],s.tgt[2]).applyAxisAngle(new THREE.Vector3(0,1,0),root.rotation.y);
-  tmpV.y+=jolt.position.y*.0;
-  dir.set(0,Math.sin(s.el),Math.cos(s.el));
-  camera.position.copy(tmpV).addScaledVector(dir,dist);camera.lookAt(tmpV);
+  aim(camera,s,tmpV,dir);lockApply(camera,s);
+  renderer.toneMappingExposure=1.05*s.ex;
   camLight.position.copy(camera.position);camLight.target.position.copy(tmpV);
   halo.position.copy(tmpV).addScaledVector(dir,-1.6);
   updateLabels(tCur,dt);
@@ -1108,7 +1142,7 @@ function render(dt){
   var fop=filmDraw(tCur);FILM.c.style.opacity=fop;
   if(fop>=.999){renderer.clear();callout(s);return}
   renderer.clear();
-  var refl=s.span>1.2;
+  var refl=s.span>1.2||s.rf>.5;
   /* A: mirrored box about the floor plane y=-H/2 */
   halo.visible=false;floor.visible=false;shadow.visible=false;
   if(refl){parts.visible=false;root.position.y=-H;root.scale.y=-1;renderer.render(scene,camera);root.position.y=0;root.scale.y=1;parts.visible=true;renderer.clearDepth()}
@@ -1122,7 +1156,7 @@ function render(dt){
 function setupCapsOnly(){ /* no WebGL: still drive captions with scroll */
   var TM=19.2;stage.style.height="calc(100svh + "+(TM*62)+"svh)";revealed=true;document.getElementById("hint").classList.add("gone");
   var capEls2={};document.querySelectorAll(".cap").forEach(function(c){capEls2[c.dataset.cap]=c});
-  var C=[["hero",-1,.9],["problem",1.15,2.75],["cap1",3.0,4.45],["cap2",4.65,6.15],["hours",6.6,8.25],["benef",8.55,11.35],["open",12.1,12.75],["mix",12.95,14.95],["pick",15.05,17.0],["final",17.3,99]],cur=null;
+  var C=[["hero",-1,.9],["problem",1.15,2.75],["cap1",3.0,4.45],["cap2",4.65,6.15],["hours",6.6,8.25],["benef",8.55,11.35],["open",11.9,12.75],["mix",12.95,14.95],["pick",15.05,17.0],["final",17.3,99]],cur=null;
   function u(){var r=stage.getBoundingClientRect(),t=Math.min(1,Math.max(0,-r.top/Math.max(1,stage.offsetHeight-innerHeight)))*TM,n=null;
     for(var i=0;i<C.length;i++)if(t>=C[i][1]&&t<C[i][2]){n=C[i][0];break}
     if(n!==cur){if(cur)capEls2[cur].classList.remove("on");if(n)capEls2[n].classList.add("on");if(n==="hours")document.getElementById("count").textContent="6";cur=n}
