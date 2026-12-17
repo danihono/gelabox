@@ -621,17 +621,20 @@ FrameSeq.prototype.draw=function(ctx,w,h){
 FrameSeq.prototype.seek=function(p){p=Math.min(1,Math.max(0,p));if(p===this.want)return;this.want=p;this.sync()};
 
 /* the film: scene A (ice) runs straight into B (bottles), then the screen frosts over and C (a hand takes the box)
-   plays. Full screen over the 3D, which hides underneath while it plays. AB = 148 frames, C = 76, 15 fps, 720x1280. */
-var FILM={c:document.getElementById("film"),fc:document.getElementById("ffrost"),T0:12.8,T1:17.1,T2:17.1,T3:19.0,FW:.35,fr:null,cur:null};
+   plays. Full screen over the 3D, which hides underneath while it plays. AB = 145 frames, C = 76, 15 fps, 720x1280. */
+var FILM={c:document.getElementById("film"),fc:document.getElementById("ffrost"),TH:1.0,T0:12.8,T1:17.1,T2:17.1,T3:19.0,FW:.35,fr:null,cur:null};
 FILM.ctx=FILM.c.getContext("2d");
 function filmKick(){if(typeof tCur!=="undefined"&&tCur>=FILM.T0-1){dirty=true;start()}}
-FILM.ab=new FrameSeq("seq/ab/",148,filmKick);FILM.cc=new FrameSeq("seq/c/",76,filmKick);
+FILM.ab=new FrameSeq("seq/ab/",145,filmKick);
+/* hero: the real box, orbited as the visitor scrolls, then frost hands over to the 3D at TH */
+FILM.hero=new FrameSeq("seq/hero/",46,function(){dirty=true;start()});FILM.cc=new FrameSeq("seq/c/",76,filmKick);
 /* frames are fetched only once the visitor scrolls toward the film, so the hero loads alone */
 function filmLoad(t){if(document.documentElement.classList.contains("no-webgl"))return;
+  FILM.hero.start();FILM.hero.setLive(t<FILM.TH+.6);
   if(t>=7||location.hash==="#kling")FILM.ab.start();if(t>=11||location.hash==="#kling")FILM.cc.start();
   FILM.ab.setLive(t>=FILM.T0-2&&t<=FILM.T1+.5);FILM.cc.setLive(t>=FILM.T2-1.5&&t<=FILM.T3+1.5)}
 /* frost over the cuts (3D -> A, B -> C): grows in from the edges, the box area last */
-function filmFrost(t){var k=0;[FILM.T0,FILM.T2].forEach(function(c){var d=Math.abs(t-c);if(d<FILM.FW)k=Math.max(k,1-d/FILM.FW)});
+function filmFrost(t){var k=0;[FILM.TH,FILM.T0,FILM.T2].forEach(function(c){var d=Math.abs(t-c);if(d<FILM.FW)k=Math.max(k,1-d/FILM.FW)});
   var G=window.GB&&window.GB.Frost;
   if(k>0&&G&&!reduce){if(!FILM.fr)FILM.fr=new G(FILM.fc,{keep:function(w,h){return{x:w/2,y:h*.46,rx:w*.34,ry:w*.3,w:.3}}});else FILM.fr.size();
     k=k*k*(3-2*k);FILM.fr.draw(Math.min(1,k*1.12)*FILM.fr.top);FILM.fc.style.visibility="visible"}
@@ -1114,6 +1117,8 @@ function render(dt){
   updateLabels(tCur,dt);
   /* video mode: the clip replaces the 3D from its first frame on */
   filmLoad(tCur);filmFrost(tCur);
+  if(tCur<FILM.TH&&FILM.hero.ready){FILM.hero.seek(tCur/FILM.TH);if(FILM.cur!==FILM.hero){FILM.cur=FILM.hero;FILM.hero.shown=-1}
+    FILM.hero.draw(FILM.ctx,FILM.c.width,FILM.c.height);FILM.c.style.opacity=1;renderer.clear();callout(s);return}
   if(tCur>=FILM.T0&&FILM.ab.ready){
     var sq=tCur>=FILM.T2&&FILM.cc.ready?FILM.cc:FILM.ab;
     sq.seek(sq===FILM.ab?(tCur-FILM.T0)/(FILM.T1-FILM.T0):(tCur-FILM.T2-.15)/(FILM.T3-FILM.T2-.15));
